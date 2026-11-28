@@ -7,6 +7,9 @@
 import callbacks.*
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+import io.kotest.matchers.string.shouldStartWith
 import kotlin.test.Test
 
 class CallbacksTest {
@@ -29,6 +32,10 @@ class CallbacksTest {
             }
             if (v == "unexpected-error") {
                 throw RuntimeException("something failed")
+            }
+            if (v == "unexpected-throwable") {
+                // kotlin.Error is java.lang.Error on the JVM and is not an Exception.
+                throw Error("callback error")
             }
             return if (arg2) v?.uppercase() else v
         }
@@ -104,7 +111,8 @@ class CallbacksTest {
         shouldThrow<ComplexException.UnexpectedErrorWithReason> {
             rustGetters.getOption(callback, "unexpected-error", true)
         }.also {
-            it.reason shouldBe RuntimeException("something failed").toString()
+            // stackTraceToString() prefixes the message with the exception's toString().
+            it.reason shouldStartWith RuntimeException("something failed").toString()
         }
 
         shouldThrow<SimpleException.BadArgument> {
@@ -112,6 +120,24 @@ class CallbacksTest {
         }
         shouldThrow<SimpleException.UnexpectedException> {
             rustGetters.getNothing(callback, "unexpected-error")
+        }
+
+        rustGetters.destroy()
+    }
+
+    @Test
+    fun callbackThrowableIncludesStackTrace() {
+        val rustGetters = RustGetters()
+        val callback = KotlinGetters()
+
+        shouldThrow<ComplexException.UnexpectedErrorWithReason> {
+            rustGetters.getOption(callback, "unexpected-throwable", true)
+        }.also {
+            val thrown = Error("callback error")
+            it.reason shouldStartWith thrown.toString()
+            it.reason shouldContain "callback error"
+            it.reason shouldContain "getOption"
+            it.reason shouldNotContain "not enough bytes remaining in buffer"
         }
 
         rustGetters.destroy()
